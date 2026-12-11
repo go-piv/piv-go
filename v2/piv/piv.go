@@ -789,7 +789,7 @@ func (yk *YubiKey) Metadata(pin string) (*Metadata, error) {
 
 // SetMetadata sets PIN protected metadata on the key. This is primarily to
 // store the management key on the smart card instead of managing the PIN and
-// management key seperately.
+// management key separately.
 func (yk *YubiKey) SetMetadata(key []byte, m *Metadata) error {
 	return ykSetProtectedMetadata(yk.tx, key, m, yk.rand, yk.version)
 }
