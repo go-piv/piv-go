@@ -1354,6 +1354,51 @@ func TestVerify(t *testing.T) {
 	}
 }
 
+// TestYubicoIntermediates checks that the bundled intermediate certificates
+// include every PIV attestation intermediate published by Yubico, and that each
+// bundled intermediate chains up to one of the bundled roots.
+func TestYubicoIntermediates(t *testing.T) {
+	roots, intermediates, err := yubicoCAs()
+	if err != nil {
+		t.Fatalf("loading yubico CAs: %v", err)
+	}
+
+	certs := map[string]*x509.Certificate{}
+	for rest := yubicoIntermediates; ; {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatalf("parsing intermediate cert: %v", err)
+		}
+		certs[cert.Subject.CommonName] = cert
+	}
+
+	for _, name := range []string{
+		"Yubico PIV Attestation A 1",
+		"Yubico PIV Attestation B 1",
+		"Yubico PIV Attestation B2 1",
+	} {
+		if _, ok := certs[name]; !ok {
+			t.Errorf("bundled intermediates are missing %q", name)
+		}
+	}
+
+	for name, cert := range certs {
+		opts := x509.VerifyOptions{
+			Roots:         roots,
+			Intermediates: intermediates,
+			KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+		}
+		if _, err := cert.Verify(opts); err != nil {
+			t.Errorf("intermediate %q does not chain to a bundled root: %v", name, err)
+		}
+	}
+}
+
 func TestKeyInfo(t *testing.T) {
 	func() {
 		yk, close := newTestYubiKey(t)
