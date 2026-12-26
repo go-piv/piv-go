@@ -469,6 +469,60 @@ func TestMetadataUpdate(t *testing.T) {
 	}
 }
 
+func TestMetadataKeyLengths(t *testing.T) {
+	existing, err := (&Metadata{ManagementKey: &DefaultManagementKey}).marshal()
+	if err != nil {
+		t.Fatalf("marshaling existing metadata: %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		raw    []byte
+		keyLen int
+	}{
+		{"New/AES128", nil, 16},
+		{"New/AES192", nil, 24},
+		{"New/AES256", nil, 32},
+		{"Update/AES128", existing, 16},
+		{"Update/AES192", existing, 24},
+		{"Update/AES256", existing, 32},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := bytes.Repeat([]byte{0xaa}, tc.keyLen)
+			data, err := (&Metadata{ManagementKey: &want, raw: tc.raw}).marshal()
+			if err != nil {
+				t.Fatalf("marshaling metadata: %v", err)
+			}
+			var m Metadata
+			if err := m.unmarshal(data); err != nil {
+				t.Fatalf("unmarshaling metadata 0x%x: %v", data, err)
+			}
+			if m.ManagementKey == nil {
+				t.Fatalf("no management key")
+			}
+			if got := *m.ManagementKey; !bytes.Equal(got, want) {
+				t.Errorf("got key=0x%x, want key=0x%x", got, want)
+			}
+		})
+	}
+}
+
+func TestMetadataInvalidKeyLength(t *testing.T) {
+	existing, err := (&Metadata{ManagementKey: &DefaultManagementKey}).marshal()
+	if err != nil {
+		t.Fatalf("marshaling existing metadata: %v", err)
+	}
+	for _, raw := range [][]byte{nil, existing} {
+		for _, n := range []int{0, 23, 33, 64} {
+			key := make([]byte, n)
+			if _, err := (&Metadata{ManagementKey: &key, raw: raw}).marshal(); err == nil {
+				t.Errorf("expected error marshaling %d byte key, update=%v", n, raw != nil)
+			}
+		}
+	}
+}
+
 func TestMetadataAdditoinalFields(t *testing.T) {
 	key := []byte{
 		0x09, 0xd9, 0x87, 0x81, 0xfb, 0xdc, 0xc9, 0xb6,

@@ -806,16 +806,20 @@ type Metadata struct {
 }
 
 func (m *Metadata) marshal() ([]byte, error) {
+	if m.ManagementKey != nil {
+		// Reject lengths that unmarshal wouldn't be able to read back.
+		switch len(*m.ManagementKey) {
+		case 16, 24, 32:
+		default:
+			return nil, fmt.Errorf("invalid management key length: %d", len(*m.ManagementKey))
+		}
+	}
+
 	if m.raw == nil {
 		if m.ManagementKey == nil {
 			return []byte{0x88, 0x00}, nil
 		}
-		return append([]byte{
-			0x88,
-			26,
-			0x89,
-			24,
-		}, *m.ManagementKey...), nil
+		return marshalASN1(0x88, marshalASN1(0x89, *m.ManagementKey)), nil
 	}
 
 	if m.ManagementKey == nil {
@@ -849,8 +853,7 @@ func (m *Metadata) marshal() ([]byte, error) {
 		}
 		metadata.Bytes = append(metadata.Bytes, v.FullBytes...)
 	}
-	metadata.Bytes = append(metadata.Bytes, 0x89, 24)
-	metadata.Bytes = append(metadata.Bytes, *m.ManagementKey...)
+	metadata.Bytes = append(metadata.Bytes, marshalASN1(0x89, *m.ManagementKey)...)
 	return asn1.Marshal(metadata)
 }
 
