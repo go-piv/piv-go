@@ -494,6 +494,7 @@ func TestYubiKeySignRSA(t *testing.T) {
 			yk, close := newTestYubiKey(t)
 			defer close()
 			testRequiresVersion(t, yk, test.version)
+			testRequiresStrongKey(t, yk, test.alg)
 			slot := SlotAuthentication
 			key := Key{
 				Algorithm:   test.alg,
@@ -548,6 +549,7 @@ func TestYubiKeySignRSAPSS(t *testing.T) {
 			yk, close := newTestYubiKey(t)
 			defer close()
 			testRequiresVersion(t, yk, test.version)
+			testRequiresStrongKey(t, yk, test.alg)
 			slot := SlotAuthentication
 			key := Key{
 				Algorithm:   test.alg,
@@ -587,6 +589,7 @@ func TestYubiKeySignRSAPSS(t *testing.T) {
 func TestTLS13(t *testing.T) {
 	yk, close := newTestYubiKey(t)
 	defer close()
+	testRequiresStrongKey(t, yk, AlgorithmRSA1024)
 	slot := SlotAuthentication
 	key := Key{
 		Algorithm:   AlgorithmRSA1024,
@@ -725,6 +728,7 @@ func TestYubiKeyDecryptRSA(t *testing.T) {
 			yk, close := newTestYubiKey(t)
 			defer close()
 			testRequiresVersion(t, yk, test.version)
+			testRequiresStrongKey(t, yk, test.alg)
 			slot := SlotAuthentication
 			key := Key{
 				Algorithm:   test.alg,
@@ -886,6 +890,36 @@ func TestYubiKeyStoreCertificate(t *testing.T) {
 	}
 }
 
+func TestGenerateWeakKey(t *testing.T) {
+	tests := []struct {
+		version version
+		alg     Algorithm
+		weak    bool
+	}{
+		{version{1, 0, 4}, AlgorithmRSA2048, false},
+		{version{4, 1, 9}, AlgorithmRSA2048, false},
+		{version{4, 2, 0}, AlgorithmRSA2048, true},
+		{version{4, 2, 6}, AlgorithmRSA1024, true},
+		{version{4, 3, 4}, AlgorithmRSA2048, true},
+		{version{4, 3, 4}, AlgorithmEC256, false},
+		{version{4, 3, 5}, AlgorithmRSA2048, false},
+		{version{5, 7, 1}, AlgorithmRSA2048, false},
+	}
+	for _, test := range tests {
+		if got := generatesWeakKey(&test.version, test.alg); got != test.weak {
+			t.Errorf("generatesWeakKey(%v, %v) = %v, want %v", test.version, test.alg, got, test.weak)
+		}
+		if !test.weak {
+			continue
+		}
+		// This must fail before accessing the card.
+		yk := &YubiKey{version: &test.version}
+		if _, err := yk.GenerateKey(DefaultManagementKey, SlotAuthentication, Key{Algorithm: test.alg}); err == nil {
+			t.Errorf("expected error generating %v key on version %v", test.alg, test.version)
+		}
+	}
+}
+
 func TestYubiKeyGenerateKey(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -944,6 +978,7 @@ func TestYubiKeyGenerateKey(t *testing.T) {
 			yk, close := newTestYubiKey(t)
 			defer close()
 			testRequiresVersion(t, yk, test.version)
+			testRequiresStrongKey(t, yk, test.alg)
 			key := Key{
 				Algorithm:   test.alg,
 				TouchPolicy: TouchPolicyNever,

@@ -61,6 +61,12 @@ func testRequiresVersion(t *testing.T, yk *YubiKey, v version) {
 	}
 }
 
+func testRequiresStrongKey(t *testing.T, yk *YubiKey, alg Algorithm) {
+	if generatesWeakKey(yk.version, alg) {
+		t.Skip("yubikey generates weak rsa keys")
+	}
+}
+
 func TestGetVersion(t *testing.T) { runHandleTest(t, testGetVersion) }
 
 func TestCards(t *testing.T) {
